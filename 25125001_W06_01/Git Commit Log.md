@@ -6,6 +6,24 @@ git log --graph --all --stat --since="2026-11-17 00:00:00" --until="2026-11-18 0
 ```
 
 ```text
+* commit 98b48654b3e79d3880ec7c1d1c776ce7ef63f9a6
+| Author: hmanh0201 <minhanhbmt07@gmail.com>
+| Date:   Tue Nov 17 16:21:41 2026 +0700
+| 
+|     docs(w06): add local link setup and troubleshooting guide to DEMO_GUIDE.md
+| 
+|  25125001_W06_01/Exercise01/DEMO_GUIDE.md | 77 ++++++++++++++++++++++++++----
+|  1 file changed, 67 insertions(+), 10 deletions(-)
+| 
+* commit fceba44e039191001a0156c0a11802db24101a4c
+| Author: hmanh0201 <minhanhbmt07@gmail.com>
+| Date:   Tue Nov 17 16:01:21 2026 +0700
+| 
+|     docs(w06): export git commit history log for submission
+| 
+|  25125001_W06_01/Git Commit Log.md | 63 +++++++++++++++++++++++++++++++++++++
+|  1 file changed, 63 insertions(+)
+| 
 * commit b10a352b2d0ca0574d8330383c1842c954a39322
 | Author: hmanh0201 <minhanhbmt07@gmail.com>
 | Date:   Tue Nov 17 16:00:47 2026 +0700
