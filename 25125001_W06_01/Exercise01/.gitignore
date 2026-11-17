@@ -1,0 +1,25 @@
+# Environment & secrets
+.env
+.env.local
+*.key
+
+# Python artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+
+# Node / Build artifacts (kept clean if any tooling is used locally)
+node_modules/
+dist/
+build/
+
+# Compiled / IDE / OS files
+bin/
+obj/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
