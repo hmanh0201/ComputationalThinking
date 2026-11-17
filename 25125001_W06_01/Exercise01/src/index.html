@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GeoWeather &amp; Smart Local Explorer</title>
+  <link
+    rel="stylesheet"
+    href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css"
+    crossorigin="anonymous"
+  />
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header & Search Controls -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="4"></circle>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+          </svg>
+        </div>
+        <div>
+          <h1 class="brand-title">GeoWeather</h1>
+          <p class="brand-subtitle">Smart Local Explorer · OSM &amp; OpenWeather</p>
+        </div>
+      </div>
+
+      <div class="search-wrapper">
+        <form id="search-form" class="search-form" autocomplete="off">
+          <label for="search-input" class="sr-only">Search city, landmark, or address</label>
+          <input
+            id="search-input"
+            type="text"
+            placeholder="Search any city, university, or address (e.g., Ho Chi Minh City, Tokyo)..."
+            aria-label="Search location"
+          />
+          <button type="submit" id="search-btn" class="btn btn-primary">Search</button>
+        </form>
+        <ul id="search-results" class="search-dropdown hidden" role="listbox" aria-label="Search suggestions"></ul>
+      </div>
+
+      <div class="topbar-actions">
+        <button type="button" id="locate-btn" class="btn btn-secondary" title="Use browser geolocation">
+          Locate Me
+        </button>
+        <button type="button" id="unit-toggle-btn" class="btn btn-secondary" title="Toggle Metric / Imperial units">
+          °C / m/s
+        </button>
+        <button type="button" id="save-loc-btn" class="btn btn-secondary" title="Save current location to favorites">
+          Save Place
+        </button>
+        <button type="button" id="theme-toggle-btn" class="btn btn-secondary" title="Switch Light / Dark theme">
+          Dark Mode
+        </button>
+        <button type="button" id="settings-btn" class="btn btn-outline" title="Configure OpenWeather API key">
+          <span id="key-status-dot" class="status-dot status-warn"></span>
+          <span id="key-status-label">API Settings</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Quick Presets & Saved Favorites Bar -->
+    <section class="presets-bar" aria-label="Quick location presets and favorites">
+      <div class="presets-group">
+        <span class="bar-label">Quick Explore:</span>
+        <div id="preset-chips" class="chip-row">
+          <button type="button" class="chip" data-lat="10.762622" data-lon="106.682210" data-name="HCMUS - District 5, Ho Chi Minh City">HCMUS (HCMC)</button>
+          <button type="button" class="chip" data-lat="21.028511" data-lon="105.804817" data-name="Hanoi, Vietnam">Hanoi</button>
+          <button type="button" class="chip" data-lat="16.054407" data-lon="108.202164" data-name="Da Nang, Vietnam">Da Nang</button>
+          <button type="button" class="chip" data-lat="35.6762" data-lon="139.6503" data-name="Tokyo, Japan">Tokyo</button>
+          <button type="button" class="chip" data-lat="51.5074" data-lon="-0.1278" data-name="London, United Kingdom">London</button>
+          <button type="button" class="chip" data-lat="40.7128" data-lon="-74.0060" data-name="New York, United States">New York</button>
+        </div>
+      </div>
+      <div class="presets-group" id="favorites-container">
+        <span class="bar-label">Saved:</span>
+        <div id="favorite-chips" class="chip-row">
+          <span class="muted-text">No saved places yet</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Global Status / Error Notification Banner -->
+    <div id="alert-banner" class="alert-banner hidden" role="status" aria-live="polite">
+      <div id="alert-message" class="alert-message"></div>
+      <div class="alert-actions">
+        <button type="button" id="alert-action-btn" class="btn btn-sm btn-secondary hidden">Configure Key</button>
+        <button type="button" id="alert-dismiss-btn" class="btn btn-sm btn-ghost" aria-label="Dismiss message">Dismiss</button>
+      </div>
+    </div>
+
+    <!-- Main Split Dashboard -->
+    <main class="dashboard-grid">
+      <!-- Left Column: Interactive Map + Nearby OSM POIs -->
+      <section class="column-map" aria-label="Interactive map and nearby places">
+        <div class="card map-card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Interactive Location Map</h2>
+              <p id="selected-address" class="card-subtitle">Click anywhere on the map or search a place to inspect</p>
+            </div>
+            <div class="coord-badge" id="coord-badge">10.7626, 106.6822</div>
+          </div>
+
+          <div class="map-stage">
+            <div id="map" role="application" aria-label="OpenStreetMap interactive map"></div>
+            <div id="map-loading-overlay" class="map-overlay hidden">
+              <div class="spinner"></div>
+              <span>Inspecting location...</span>
+            </div>
+          </div>
+
+          <div class="map-footer">
+            <span class="hint-text">Tip: Click any point on the map to run Reverse Geocoding + Weather + Nearby POI scan.</span>
+            <div class="legend">
+              <span class="legend-item"><i class="dot dot-center"></i> Selected</span>
+              <span class="legend-item"><i class="dot dot-poi"></i> Nearby POI</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Weather-Aware Advisor & Nearby Overpass POIs -->
+        <div class="card poi-card">
+          <div class="card-header poi-header">
+            <div>
+              <h2 class="card-title">Weather-Aware Nearby Explorer</h2>
+              <p class="card-subtitle">Live Point-of-Interest query powered by OpenStreetMap Overpass API</p>
+            </div>
+            <div class="poi-controls">
+              <label for="radius-select" class="sr-only">Search radius</label>
+              <select id="radius-select" class="select-input">
+                <option value="500">500 m radius</option>
+                <option value="1000" selected>1 km radius</option>
+                <option value="2000">2 km radius</option>
+                <option value="5000">5 km radius</option>
+              </select>
+              <button type="button" id="refresh-poi-btn" class="btn btn-secondary btn-sm">Scan Area</button>
+            </div>
+          </div>
+
+          <!-- Smart Recommendation Banner -->
+          <div id="smart-advisor" class="smart-advisor">
+            <div class="advisor-badge" id="advisor-mode-badge">Analyzing Conditions</div>
+            <div class="advisor-body">
+              <strong id="advisor-headline">Loading local weather &amp; air quality context...</strong>
+              <p id="advisor-detail">Nearby amenities will be prioritized based on temperature, precipitation, and AQI.</p>
+            </div>
+          </div>
+
+          <!-- Category Filter Chips -->
+          <div class="poi-filter-row" id="poi-category-tabs" role="tablist" aria-label="POI category filters">
+            <button type="button" class="filter-chip active" data-category="recommended">Recommended</button>
+            <button type="button" class="filter-chip" data-category="cafe">Cafes</button>
+            <button type="button" class="filter-chip" data-category="restaurant">Restaurants</button>
+            <button type="button" class="filter-chip" data-category="park">Parks</button>
+            <button type="button" class="filter-chip" data-category="pharmacy">Pharmacies</button>
+            <button type="button" class="filter-chip" data-category="hospital">Hospitals</button>
+            <button type="button" class="filter-chip" data-category="atm">ATMs / Banks</button>
+          </div>
+
+          <!-- POI Results List -->
+          <div id="poi-status" class="poi-status hidden"></div>
+          <div id="poi-list" class="poi-list"></div>
+        </div>
+      </section>
+
+      <!-- Right Column: Weather, Metrics, Air Quality & Forecast -->
+      <aside class="column-weather" aria-label="Weather and air quality telemetry">
+        <!-- Current Weather Hero -->
+        <section class="card weather-hero-card">
+          <div class="weather-hero-top">
+            <div>
+              <span id="weather-source-badge" class="source-badge">Waiting for data</span>
+              <h2 id="weather-location-name" class="weather-place">—</h2>
+              <p id="weather-updated-time" class="card-subtitle">—</p>
+            </div>
+            <div class="weather-icon-box" id="weather-icon-box" aria-hidden="true">--</div>
+          </div>
+
+          <div class="weather-temp-row">
+            <div class="temp-main" id="weather-temp">--°</div>
+            <div class="temp-meta">
+              <div id="weather-condition" class="condition-text">—</div>
+              <div id="weather-feels-like" class="muted-text">Feels like --°</div>
+              <div id="weather-minmax" class="muted-text">L: --° · H: --°</div>
+            </div>
+          </div>
+
+          <div class="metrics-grid">
+            <div class="metric-tile">
+              <span class="metric-label">Humidity</span>
+              <strong id="metric-humidity" class="metric-value">--%</strong>
+            </div>
+            <div class="metric-tile">
+              <span class="metric-label">Wind</span>
+              <strong id="metric-wind" class="metric-value">--</strong>
+            </div>
+            <div class="metric-tile">
+              <span class="metric-label">Pressure</span>
+              <strong id="metric-pressure" class="metric-value">-- hPa</strong>
+            </div>
+            <div class="metric-tile">
+              <span class="metric-label">Visibility</span>
+              <strong id="metric-visibility" class="metric-value">-- km</strong>
+            </div>
+            <div class="metric-tile">
+              <span class="metric-label">Cloudiness</span>
+              <strong id="metric-clouds" class="metric-value">--%</strong>
+            </div>
+            <div class="metric-tile">
+              <span class="metric-label">Sunrise / Sunset</span>
+              <strong id="metric-sun" class="metric-value">-- / --</strong>
+            </div>
+          </div>
+        </section>
+
+        <!-- Air Quality Card -->
+        <section class="card aqi-card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Air Quality Index (AQI)</h2>
+              <p class="card-subtitle">OpenWeather Air Pollution API</p>
+            </div>
+            <span id="aqi-badge" class="aqi-badge aqi-unknown">N/A</span>
+          </div>
+
+          <div class="aqi-scale-bar" aria-hidden="true">
+            <span class="aqi-seg seg-1">1</span>
+            <span class="aqi-seg seg-2">2</span>
+            <span class="aqi-seg seg-3">3</span>
+            <span class="aqi-seg seg-4">4</span>
+            <span class="aqi-seg seg-5">5</span>
+          </div>
+
+          <div class="pollutants-grid">
+            <div class="pollutant-item">
+              <span>PM2.5</span>
+              <strong id="pol-pm25">--</strong>
+            </div>
+            <div class="pollutant-item">
+              <span>PM10</span>
+              <strong id="pol-pm10">--</strong>
+            </div>
+            <div class="pollutant-item">
+              <span>O₃</span>
+              <strong id="pol-o3">--</strong>
+            </div>
+            <div class="pollutant-item">
+              <span>NO₂</span>
+              <strong id="pol-no2">--</strong>
+            </div>
+            <div class="pollutant-item">
+              <span>SO₂</span>
+              <strong id="pol-so2">--</strong>
+            </div>
+            <div class="pollutant-item">
+              <span>CO</span>
+              <strong id="pol-co">--</strong>
+            </div>
+          </div>
+        </section>
+
+        <!-- Forecast Card -->
+        <section class="card forecast-card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Weather Forecast</h2>
+              <p class="card-subtitle">5-Day / 3-Hour Outlook</p>
+            </div>
+            <div class="tab-switch" role="tablist">
+              <button type="button" class="tab-btn active" data-forecast-tab="hourly">24h (3h)</button>
+              <button type="button" class="tab-btn" data-forecast-tab="daily">5-Day</button>
+            </div>
+          </div>
+
+          <div id="forecast-list" class="forecast-list">
+            <p class="muted-text">Loading forecast data...</p>
+          </div>
+        </section>
+      </aside>
+    </main>
+
+    <footer class="app-footer">
+      <span>CS252 Computational Thinking · Lab 06 · Hoàng Minh Anh (25125001)</span>
+      <span>Data: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap Contributors</a> (Nominatim &amp; Overpass) · <a href="https://openweathermap.org/" target="_blank" rel="noopener noreferrer">OpenWeatherMap</a></span>
+    </footer>
+  </div>
+
+  <!-- Settings Modal for OpenWeather API Key -->
+  <div id="settings-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="settings-modal-title">
+    <div class="modal-backdrop" id="modal-backdrop"></div>
+    <div class="modal-panel">
+      <div class="modal-header">
+        <h3 id="settings-modal-title">OpenWeather API Configuration</h3>
+        <button type="button" id="close-modal-btn" class="btn btn-sm btn-ghost" aria-label="Close modal">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="modal-desc">
+          Server environment status: <strong id="modal-env-status">Checking...</strong>
+        </p>
+        <p class="modal-desc">
+          You can configure <code>OPENWEATHER_API_KEY</code> in <code>Exercise01/.env</code> on your machine,
+          or enter a personal key below (stored locally in your browser's <code>localStorage</code> and forwarded only to the local proxy).
+        </p>
+        <form id="api-key-form" class="modal-form">
+          <label for="api-key-input" class="field-label">OpenWeatherMap API Key (Optional if set in .env)</label>
+          <input
+            id="api-key-input"
+            type="password"
+            placeholder="Paste your 32-character OpenWeather API key..."
+            autocomplete="off"
+          />
+          <label class="checkbox-row">
+            <input type="checkbox" id="preview-fallback-checkbox" checked />
+            <span>Enable Sample Weather Preview fallback when no API key is active (OSM maps &amp; POIs always stay live)</span>
+          </label>
+          <div class="modal-actions">
+            <button type="button" id="clear-key-btn" class="btn btn-secondary">Clear Browser Key</button>
+            <button type="submit" class="btn btn-primary">Save &amp; Reload Weather</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <script
+    src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"
+    crossorigin="anonymous"
+  ></script>
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>
