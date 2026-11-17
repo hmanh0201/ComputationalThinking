@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import http.server
 import json
+import math
 import mimetypes
 import os
 import socketserver
@@ -34,7 +35,7 @@ USER_AGENT = "GeoWeatherSmartExplorer/1.0 (CS252-FIT-HCMUS-Lab06; academic-proje
 NOMINATIM_BASE = "https://nominatim.openstreetmap.org"
 OVERPASS_MIRRORS = (
     "https://overpass-api.de/api/interpreter",
-    "https://overpass.kumi.systems/api/interpreter",
+    "https://overpass.private.coffee/api/interpreter",
 )
 OPENWEATHER_BASE = "https://api.openweathermap.org/data/2.5"
 ALLOWED_OWM_ENDPOINTS = {"weather", "forecast", "air_pollution"}
@@ -297,7 +298,7 @@ class GeoWeatherHandler(http.server.BaseHTTPRequestHandler):
                     method="POST",
                     data=encoded_form,
                     headers={"Content-Type": "application/x-www-form-urlencoded; charset=UTF-8"},
-                    timeout=14,
+                    timeout=6,
                 )
                 if status == 200:
                     self.send_raw_response(200, body, content_type)
@@ -306,12 +307,97 @@ class GeoWeatherHandler(http.server.BaseHTTPRequestHandler):
             except (urllib.error.URLError, TimeoutError) as err:
                 last_error = f"{mirror_url}: {err}"
 
+        # Graceful fallback: use Nominatim bounded POI search when Overpass public mirrors are overloaded
+        lat = payload.get("lat")
+        lon = payload.get("lon")
+        radius = payload.get("radius", 1000)
+        category = str(payload.get("category", "recommended"))
+
+        if lat is not None and lon is not None:
+            try:
+                fallback_payload = self.fallback_nominatim_pois(
+                    float(lat), float(lon), float(radius), category, last_error
+                )
+                self.send_json(200, fallback_payload)
+                return
+            except (ValueError, urllib.error.URLError, TimeoutError) as fb_err:
+                last_error = f"{last_error}; Nominatim fallback failed: {fb_err}"
+
         self.send_error_json(
             502,
             "overpass",
             "Overpass API mirrors are currently busy or unreachable. Please retry shortly.",
             last_error,
         )
+
+    def fallback_nominatim_pois(
+        self, lat: float, lon: float, radius_m: float, category: str, reason: str
+    ) -> dict[str, Any]:
+        """Query live OpenStreetMap POIs via Nominatim bounded viewbox when Overpass is busy."""
+        lat_delta = max(0.004, min(0.08, radius_m / 111_320.0))
+        cos_lat = max(0.2, math.cos(math.radians(lat)))
+        lon_delta = max(0.004, min(0.08, radius_m / (111_320.0 * cos_lat)))
+
+        viewbox = f"{lon - lon_delta:.6f},{lat + lat_delta:.6f},{lon + lon_delta:.6f},{lat - lat_delta:.6f}"
+        category_queries = {
+            "cafe": [("cafe", "amenity", "cafe")],
+            "restaurant": [("restaurant", "amenity", "restaurant")],
+            "park": [("park", "leisure", "park")],
+            "pharmacy": [("pharmacy", "amenity", "pharmacy")],
+            "hospital": [("hospital", "amenity", "hospital")],
+            "atm": [("bank", "amenity", "bank"), ("atm", "amenity", "atm")],
+            "recommended": [("cafe", "amenity", "cafe"), ("park", "leisure", "park")],
+        }
+        specs = category_queries.get(category, [("cafe", "amenity", "cafe")])
+        elements: list[dict[str, Any]] = []
+
+        for q_term, tag_key, tag_val in specs:
+            params = urllib.parse.urlencode(
+                {
+                    "format": "jsonv2",
+                    "q": q_term,
+                    "viewbox": viewbox,
+                    "bounded": "1",
+                    "limit": "12",
+                    "addressdetails": "1",
+                    "accept-language": "en",
+                }
+            )
+            NOMINATIM_LIMITER.wait()
+            status, body, _ = fetch_upstream(f"{NOMINATIM_BASE}/search?{params}", timeout=8)
+            if status != 200:
+                continue
+            items = json.loads(body.decode("utf-8"))
+            for item in items:
+                try:
+                    p_lat = float(item["lat"])
+                    p_lon = float(item["lon"])
+                except (KeyError, TypeError, ValueError):
+                    continue
+                addr = item.get("address") or {}
+                display = item.get("display_name", "")
+                name = item.get("name") or (display.split(",")[0].strip() if display else q_term.title())
+                elements.append(
+                    {
+                        "type": item.get("osm_type", "node"),
+                        "id": item.get("osm_id", len(elements) + 1),
+                        "lat": p_lat,
+                        "lon": p_lon,
+                        "tags": {
+                            "name": name,
+                            tag_key: tag_val,
+                            "addr:street": addr.get("road", ""),
+                            "addr:housenumber": addr.get("house_number", ""),
+                            "addr:suburb": addr.get("suburb") or addr.get("city_district", ""),
+                        },
+                    }
+                )
+
+        return {
+            "elements": elements,
+            "source": "nominatim-fallback",
+            "fallbackReason": reason,
+        }
 
     def handle_openweather(self, query: dict[str, list[str]]) -> None:
         endpoint = (query.get("endpoint") or ["weather"])[0]
@@ -430,3 +516,4 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+
