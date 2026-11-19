@@ -108,3 +108,4 @@ I, **Hoàng Minh Anh (`25125001`)**, confirm that:
 - All source code, API integrations, and technical documentation produced with AI assistance have been thoroughly reviewed, executed, and tested on my local Windows environment.
 - I understand the end-to-end architecture, including geospatial Haversine calculations, Nominatim/Overpass/OpenWeather JSON parsing, `.env` secret protection, and error-handling mechanisms.
 - I take full responsibility for the correctness, originality, and academic integrity of this submission in accordance with FIT–HCMUS course policies.
+
