@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LinguaTrip Studio — Multilingual Travel &amp; Communication Workbench</title>
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M5 8l6 6"></path>
+            <path d="M4 14l6-6 2-3"></path>
+            <path d="M2 5h12"></path>
+            <path d="M7 2h1"></path>
+            <path d="M22 22l-5-10-5 10"></path>
+            <path d="M14 18h6"></path>
+          </svg>
+        </div>
+        <div>
+          <h1 class="brand-title">LinguaTrip Studio</h1>
+          <p class="brand-subtitle">Multilingual Travel &amp; Communication Workbench · Google Translate API</p>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <span id="api-health-badge" class="status-pill status-checking">
+          <span class="dot"></span>
+          <span id="api-health-text">Checking API...</span>
+        </span>
+        <button type="button" id="theme-toggle-btn" class="btn btn-secondary" title="Toggle Light / Dark theme">
+          Dark Mode
+        </button>
+      </div>
+    </header>
+
+    <!-- Workspace Navigation Tabs -->
+    <nav class="workspace-tabs" role="tablist" aria-label="Translation workspaces">
+      <button type="button" class="tab-pill active" role="tab" aria-selected="true" data-tab="translator">
+        Live Translator &amp; Dictionary
+      </button>
+      <button type="button" class="tab-pill" role="tab" aria-selected="false" data-tab="phrasebook">
+        Phrasebook Matrix (1-to-Many)
+      </button>
+      <button type="button" class="tab-pill" role="tab" aria-selected="false" data-tab="bulk">
+        Bulk Review &amp; Inquiry Analyzer
+      </button>
+      <button type="button" class="tab-pill" role="tab" aria-selected="false" data-tab="guide">
+        Destination Guide Localizer
+      </button>
+    </nav>
+
+    <!-- Global Status / Error Alert Banner -->
+    <div id="alert-banner" class="alert-banner hidden" role="status" aria-live="polite">
+      <span id="alert-message"></span>
+      <button type="button" id="alert-dismiss-btn" class="btn btn-sm btn-ghost">Dismiss</button>
+    </div>
+
+    <!-- Workspace 1: Live Translator & Dictionary -->
+    <section id="panel-translator" class="workspace-panel" role="tabpanel">
+      <div class="card">
+        <div class="lang-bar">
+          <div class="lang-select-group">
+            <label for="source-lang" class="field-label">From</label>
+            <select id="source-lang" class="select-input"></select>
+          </div>
+          <button type="button" id="swap-langs-btn" class="btn btn-secondary btn-icon" title="Swap languages" aria-label="Swap source and target languages">
+            ⇄
+          </button>
+          <div class="lang-select-group">
+            <label for="target-lang" class="field-label">To</label>
+            <select id="target-lang" class="select-input"></select>
+          </div>
+        </div>
+
+        <div class="sample-bar">
+          <span class="bar-label">Quick Samples:</span>
+          <div id="quick-sample-chips" class="chip-row"></div>
+        </div>
+
+        <div class="translator-grid">
+          <!-- Input Pane -->
+          <div class="pane">
+            <div class="pane-header">
+              <span class="pane-title">Source Text</span>
+              <span id="char-counter" class="muted-text">0 / 5000</span>
+            </div>
+            <textarea
+              id="source-text"
+              class="text-area"
+              rows="6"
+              maxlength="5000"
+              placeholder="Enter text in any language (press Ctrl+Enter to translate)..."
+            ></textarea>
+            <div class="pane-actions">
+              <div class="action-group">
+                <button type="button" id="detect-btn" class="btn btn-secondary">Detect Language</button>
+                <button type="button" id="clear-source-btn" class="btn btn-ghost">Clear</button>
+              </div>
+              <button type="button" id="translate-btn" class="btn btn-primary">
+                Translate
+              </button>
+            </div>
+          </div>
+
+          <!-- Output Pane -->
+          <div class="pane pane-output">
+            <div class="pane-header">
+              <div class="badge-row">
+                <span id="detected-badge" class="info-badge">Detected: —</span>
+                <span id="confidence-badge" class="info-badge hidden">Confidence: —</span>
+                <span id="mirror-badge" class="info-badge muted-badge hidden">—</span>
+              </div>
+            </div>
+
+            <div id="translated-output" class="output-box" aria-live="polite">
+              Translation will appear here...
+            </div>
+
+            <div id="target-pronunciation-box" class="pronunciation-box hidden">
+              <span class="pron-label">Target Pronunciation:</span>
+              <span id="target-pronunciation" class="pron-text"></span>
+            </div>
+            <div id="source-pronunciation-box" class="pronunciation-box hidden">
+              <span class="pron-label">Source Phonetics:</span>
+              <span id="source-pronunciation" class="pron-text"></span>
+            </div>
+
+            <div class="pane-actions">
+              <div class="action-group">
+                <button type="button" id="copy-translation-btn" class="btn btn-secondary btn-sm">Copy</button>
+                <button type="button" id="speak-translation-btn" class="btn btn-secondary btn-sm">Listen</button>
+              </div>
+              <button type="button" id="pin-phrase-btn" class="btn btn-outline btn-sm">Pin to Phrasebook</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Dictionary & Alternatives -->
+        <div id="lexicon-grid" class="lexicon-grid hidden">
+          <div id="dictionary-section" class="lexicon-card hidden">
+            <h3 class="lexicon-title">Dictionary Breakdown</h3>
+            <div id="dictionary-list" class="dictionary-list"></div>
+          </div>
+          <div id="alternatives-section" class="lexicon-card hidden">
+            <h3 class="lexicon-title">Alternative Translations</h3>
+            <div id="alternatives-list" class="chip-row"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Saved Phrasebook & History -->
+      <div class="dual-cards">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Pinned Phrasebook</h2>
+              <p class="card-subtitle">Saved locally in your browser for quick travel access</p>
+            </div>
+            <button type="button" id="clear-pinned-btn" class="btn btn-sm btn-ghost">Clear</button>
+          </div>
+          <div id="pinned-list" class="record-list">
+            <p class="muted-text">No pinned phrases yet. Click "Pin to Phrasebook" after translating.</p>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Recent History</h2>
+              <p class="card-subtitle">Click any recent item to reload it into the translator</p>
+            </div>
+            <button type="button" id="clear-history-btn" class="btn btn-sm btn-ghost">Clear</button>
+          </div>
+          <div id="history-list" class="record-list">
+            <p class="muted-text">Your recent translations will appear here.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Workspace 2: Travel Phrasebook Matrix (1-to-Many) -->
+    <section id="panel-phrasebook" class="workspace-panel hidden" role="tabpanel">
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">Travel Phrasebook Matrix (1-to-Many)</h2>
+            <p class="card-subtitle">Select a travel scenario or enter a custom sentence to translate into multiple languages at once</p>
+          </div>
+        </div>
+
+        <div class="sample-bar">
+          <span class="bar-label">Scenarios:</span>
+          <div id="phrasebook-categories" class="chip-row"></div>
+        </div>
+
+        <div id="phrasebook-phrases" class="phrase-picker"></div>
+
+        <div class="matrix-controls">
+          <div class="matrix-input-row">
+            <label for="matrix-input" class="sr-only">Phrase to translate across languages</label>
+            <input
+              id="matrix-input"
+              type="text"
+              class="text-input"
+              placeholder="Enter any travel phrase (e.g., Could you please tell me the way to the train station?)..."
+            />
+            <button type="button" id="matrix-translate-btn" class="btn btn-primary">Translate Matrix</button>
+          </div>
+
+          <div class="targets-wrapper">
+            <span class="bar-label">Target Languages (up to 10):</span>
+            <div id="matrix-targets" class="target-checks"></div>
+          </div>
+        </div>
+
+        <div id="matrix-status" class="muted-text status-line hidden"></div>
+        <div id="matrix-grid" class="matrix-grid"></div>
+      </div>
+    </section>
+
+    <!-- Workspace 3: Bulk Review & Inquiry Analyzer -->
+    <section id="panel-bulk" class="workspace-panel hidden" role="tabpanel">
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">Bulk Review &amp; Inquiry Analyzer</h2>
+            <p class="card-subtitle">Batch-detect languages, skip entries already in the target language, and export structured results</p>
+          </div>
+          <div class="action-group">
+            <button type="button" id="load-reviews-btn" class="btn btn-secondary btn-sm">Load Hotel Reviews</button>
+            <button type="button" id="load-inquiries-btn" class="btn btn-secondary btn-sm">Load Travel Inquiries</button>
+          </div>
+        </div>
+
+        <div class="bulk-toolbar">
+          <div class="lang-select-group">
+            <label for="bulk-target-lang" class="field-label">Target Language</label>
+            <select id="bulk-target-lang" class="select-input"></select>
+          </div>
+          <label class="checkbox-row">
+            <input type="checkbox" id="bulk-skip-same" checked />
+            <span>Skip items already in target language (<code>needsTranslation: false</code>)</span>
+          </label>
+          <div class="action-group push-right">
+            <button type="button" id="bulk-analyze-btn" class="btn btn-primary">Analyze &amp; Translate All</button>
+            <button type="button" id="bulk-export-csv-btn" class="btn btn-outline btn-sm" disabled>Export CSV</button>
+            <button type="button" id="bulk-export-json-btn" class="btn btn-outline btn-sm" disabled>Export JSON</button>
+          </div>
+        </div>
+
+        <label for="bulk-input" class="sr-only">One review or inquiry per line</label>
+        <textarea
+          id="bulk-input"
+          class="text-area"
+          rows="5"
+          placeholder="Paste multiple reviews or customer inquiries — one item per line (up to 30 lines)..."
+        ></textarea>
+
+        <div id="bulk-summary-bar" class="bulk-summary hidden">
+          <div id="bulk-stats-text" class="bulk-stats"></div>
+          <div id="bulk-lang-pills" class="chip-row"></div>
+        </div>
+
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Detected Language</th>
+                <th>Original Text</th>
+                <th>Translated Text</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody id="bulk-results-body">
+              <tr>
+                <td colspan="5" class="empty-cell">Load a sample dataset or enter lines above, then click "Analyze &amp; Translate All".</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Workspace 4: Destination Guide Localizer -->
+    <section id="panel-guide" class="workspace-panel hidden" role="tabpanel">
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">Destination Guide Localizer</h2>
+            <p class="card-subtitle">Translate structured multi-field destination cards side-by-side while preserving JSON schema keys</p>
+          </div>
+          <div class="action-group">
+            <div class="lang-select-group">
+              <label for="guide-target-lang" class="field-label">Localize To</label>
+              <select id="guide-target-lang" class="select-input"></select>
+            </div>
+            <button type="button" id="guide-localize-btn" class="btn btn-primary">Localize Guide</button>
+            <button type="button" id="guide-export-json-btn" class="btn btn-outline btn-sm" disabled>Export JSON</button>
+          </div>
+        </div>
+
+        <div class="sample-bar">
+          <span class="bar-label">Destination Presets:</span>
+          <div id="guide-preset-chips" class="chip-row"></div>
+        </div>
+
+        <div class="guide-grid">
+          <!-- Editable Source Form -->
+          <div class="guide-card">
+            <h3 class="guide-card-title">Source Destination Data (Editable)</h3>
+            <div class="form-fields">
+              <label class="field-stack">
+                <span>Destination Name</span>
+                <input id="guide-name" type="text" class="text-input" />
+              </label>
+              <label class="field-stack">
+                <span>Overview Description</span>
+                <textarea id="guide-description" rows="2" class="text-area"></textarea>
+              </label>
+              <label class="field-stack">
+                <span>Top Attractions</span>
+                <input id="guide-attractions" type="text" class="text-input" />
+              </label>
+              <label class="field-stack">
+                <span>Local Food Specialties</span>
+                <input id="guide-food" type="text" class="text-input" />
+              </label>
+              <label class="field-stack">
+                <span>Best Time to Visit</span>
+                <input id="guide-best-time" type="text" class="text-input" />
+              </label>
+              <label class="field-stack">
+                <span>Practical Travel Tips</span>
+                <textarea id="guide-tips" rows="2" class="text-area"></textarea>
+              </label>
+            </div>
+          </div>
+
+          <!-- Localized Preview Card -->
+          <div class="guide-card guide-card-localized">
+            <div class="guide-localized-head">
+              <h3 class="guide-card-title">Localized Travel Card</h3>
+              <span id="guide-target-badge" class="info-badge">Ready</span>
+            </div>
+            <div id="guide-localized-output" class="localized-preview">
+              <p class="muted-text">Select a preset or edit the fields on the left, then click "Localize Guide" to preview the translated travel card.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <footer class="app-footer">
+      <span>CS252 Computational Thinking · Lab 07 · Hoàng Minh Anh (25125001)</span>
+      <span>Powered by Google Translate API via Local Python Standard Library Proxy</span>
+    </footer>
+  </div>
+
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>
